@@ -5,7 +5,7 @@ use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
-const COLS: usize = 6;
+const COLS: usize = 4;
 const TILE: f32 = 92.0;
 pub const ROWS: usize = 7;
 const ROW: f32 = 50.0;
@@ -39,12 +39,13 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
         return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
     }
-    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
-    let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
-    // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
-    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
-    let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
-    (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
+    // A Windows 7-style application list sits beside a Windows 10-style tile area.
+    let app_list = 34.0 + listed(st).len().max(1) as f32 * 44.0;
+    let pins = pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE;
+    let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 * 48.0 } else { 0.0 };
+    let tiles = 34.0 + pins + if recent > 0.0 { 34.0 + recent } else { 0.0 };
+    let list = app_list.max(tiles);
+    (740.0f32.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -58,11 +59,11 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
-    let list = 30.0
+    let app_list = 34.0 + listed(st).len().max(1) as f32 * 44.0;
+    let tiles = 34.0
         + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
-    ui.out.body = Some((a, list));
+        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 };
+    ui.out.body = Some((a, app_list.max(tiles)));
 
     let me = foot.cut_left(260.0);
     let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
@@ -101,21 +102,43 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let mut a = ui.p.area();
-    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+    let mut area = ui.p.area();
+
+    // Left rail: the familiar Windows 7 alphabetical application list.
+    let mut apps = area.cut_left(250.0);
+    area.cut_left(14.0);
+    let divider = rect(area.x - 7.0, area.y + 4.0, 1.0, area.h - 8.0);
+    ui.p.fill(divider, 0.5, c.track);
+    ui.text(tr("All apps"), apps.cut_top(34.0).inset(8.0, 0.0), 13.0, 600, c.dim);
+    if listed(st).is_empty() {
+        ui.text(tr("App list is loading or disabled in Search settings"), apps.cut_top(54.0).inset(8.0, 0.0), 12.0, 400, c.faint);
+    }
+    for app in listed(st) {
+        let r = apps.cut_top(44.0).inset(2.0, 1.0);
+        let name = st.app_name(&app.id);
+        let s = ui.spot(r, &name, 13.0, Act::Launch(app.id.clone()));
+        s.alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+        let key = st.cfg.bar.icons.get(&app.id).map_or(app.id.as_str(), |v| v.as_str());
+        ui.picture(&IconRef::App(key.into()), r.inset(8.0, 7.0).center(28.0, 28.0));
+        ui.text(&name, rect(r.x + 44.0, r.y, (r.w - 52.0).max(0.0), r.h), 12.5, 400, c.text);
+    }
+
+    // Right area: Windows 10-inspired pinned tiles and recent files.
+    let mut tiles = area;
+    ui.text(tr("Pinned"), tiles.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     let pins = pinned(st);
     if pins.is_empty() {
-        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
+        ui.text(tr("Right-click an app to pin it here"), tiles.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
     }
     for row in pins.chunks(COLS) {
-        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+        for (id, r) in row.iter().zip(tiles.cut_top(TILE).columns(COLS, 0.0)) {
             tile(ui, r, id);
         }
     }
     if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
+        ui.text(tr("Recent"), tiles.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
         for row in st.recent[..recent(st)].chunks(2) {
-            for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
+            for ((name, path), mut r) in row.iter().zip(tiles.cut_top(48.0).columns(2, 6.0)) {
                 r = r.inset(2.0, 2.0);
                 ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
                 r.cut_left(8.0);
@@ -123,15 +146,6 @@ pub fn body(ui: &mut Ui) {
                 r.cut_left(10.0);
                 ui.text(name, r, 12.5, 400, c.text);
             }
-        }
-    }
-    // The list takes a moment after the start.
-    if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    }
-    for row in listed(st).chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
         }
     }
 }
