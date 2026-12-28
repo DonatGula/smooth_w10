@@ -57,6 +57,7 @@ choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(StartStyle { Windows7, Windows10, Windows11 });
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -250,6 +251,7 @@ pub struct WeatherCfg {
 #[serde(default)]
 pub struct SearchCfg {
     pub engine: Engine,
+    pub start_style: StartStyle,
     pub files: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
@@ -371,7 +373,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, start_style: StartStyle::Windows10, files: true, recent: true, all_apps: true }
     }
 }
 impl Default for Alerts {
