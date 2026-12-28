@@ -25,8 +25,7 @@ impl OsVersion {
 
     /// The supported Windows 10 baseline for this fork.
     pub const fn meets_windows_10_baseline(self) -> bool {
-        self.major == 10 && self.build >= 19_045
-            || self.major > 10
+        (self.major == 10 && self.build >= 19_045) || self.major > 10
     }
 }
 
