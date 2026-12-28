@@ -306,6 +306,11 @@ fn rows(l: &mut List, p: Page) {
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
+            l.pick(
+                tr("Start menu style"),
+                tr("Choose a Windows 7, Windows 10 or Windows 11-inspired layout"),
+                picks!(cfg.search.start_style, search.start_style; tr("Windows 7") => StartStyle::Windows7, tr("Windows 10") => StartStyle::Windows10, tr("Windows 11") => StartStyle::Windows11),
+            );
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
